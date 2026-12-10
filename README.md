@@ -185,7 +185,7 @@ This plugin works with any analytics solution through the callback system:
 - `cookie_consent_accepted`: Set when user accepts cookies
 - `cookie_consent_denied`: Set when user declines cookies
 
-**Multi-language Support**: The plugin detects the current page language from `document.documentElement.lang` and displays appropriate content. Falls back to English if the detected language is not configured.
+**Multi-language Support**: The plugin detects the current page language from `document.documentElement.lang` and displays appropriate content. A regional locale such as `sv-SE` falls back to its base language (`sv`), then to English if the detected language is not configured.
 
 ## Installation
 

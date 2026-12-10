@@ -1,6 +1,23 @@
+export type CookieConsentPosition =
+  | 'top'
+  | 'bottom'
+  | 'top-left'
+  | 'top-right'
+  | 'bottom-left'
+  | 'bottom-right';
+
+export interface CookieConsentContent {
+  title: string;
+  description: string;
+  allowText: string;
+  denyText: string;
+  linkText?: string;
+  linkUrl?: string;
+}
+
 export interface CookieConsentConfig {
   /** Position of the cookie consent banner */
-  position?: 'top' | 'bottom' | 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
+  position?: CookieConsentPosition;
 
   /** Cookie expiration in days (default: 365) */
   cookieExpiration?: number;
@@ -14,19 +31,10 @@ export interface CookieConsentConfig {
   /** Auto-hide banner after consent/denial (default: true) */
   autoHide?: boolean;
 
-
-  /** Localized content */
+  /** Localized content, keyed by locale (e.g. 'en', 'sv') */
   content: {
-    [locale: string]: {
-      title: string;
-      description: string;
-      allowText: string;
-      denyText: string;
-      linkText?: string;
-      linkUrl?: string;
-    };
+    [locale: string]: CookieConsentContent;
   };
-
 }
 
 export interface CookieConsentPluginOptions extends CookieConsentConfig {
@@ -37,10 +45,17 @@ export interface CookieConsentPluginOptions extends CookieConsentConfig {
   debug?: boolean;
 }
 
+export interface CookieConsentCallbacks {
+  onAccept?: () => void;
+  onDeny?: () => void;
+}
+
 declare global {
   interface Window {
     _paq?: any[][];
     _mtm?: any[];
+    __COOKIE_CONSENT_CONFIG__?: CookieConsentConfig;
+    cookieConsentCallbacks?: CookieConsentCallbacks;
     cookieConsent?: {
       accept: () => void;
       deny: () => void;

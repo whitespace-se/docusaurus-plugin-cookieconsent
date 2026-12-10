@@ -1,25 +1,18 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, type ReactNode } from 'react';
 import CookieConsentBanner from '../../components/CookieConsentBanner';
+import type { CookieConsentConfig } from '../../types';
 
-declare global {
-  interface Window {
-    __COOKIE_CONSENT_CONFIG__?: any;
-  }
-}
+export default function CookieConsent(): ReactNode {
+  const [config, setConfig] = useState<CookieConsentConfig | undefined>();
 
-export default function CookieConsent(): JSX.Element | null {
-  const [config, setConfig] = useState<any>(null);
-
+  // Read the config after hydration so server and client markup match
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      setConfig(window.__COOKIE_CONSENT_CONFIG__);
-    }
+    setConfig(window.__COOKIE_CONSENT_CONFIG__);
   }, []);
 
   if (!config) {
     return null;
   }
-
 
   return (
     <div id="cookie-consent-banner">

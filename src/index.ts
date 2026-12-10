@@ -1,6 +1,13 @@
 import type { LoadContext, Plugin } from '@docusaurus/types';
-import type { CookieConsentPluginOptions } from './types';
+import type { CookieConsentConfig, CookieConsentPluginOptions } from './types';
 import * as path from 'path';
+
+const PLUGIN_NAME = 'docusaurus-plugin-cookieconsent';
+
+/** JSON that is safe to embed in an inline <script> (no premature </script>). */
+function toInlineJson(value: unknown): string {
+  return JSON.stringify(value).replace(/</g, '\\u003c');
+}
 
 export default function pluginCookieConsent(
   _context: LoadContext,
@@ -19,41 +26,36 @@ export default function pluginCookieConsent(
 
   if (!content) {
     console.warn('Cookie Consent plugin: content configuration is required');
-    return { name: 'docusaurus-plugin-cookieconsent' };
+    return { name: PLUGIN_NAME };
   }
 
   const isProd = process.env.NODE_ENV === 'production';
-  const shouldShow = (isProd || debug) && enabled;
+  if (!((isProd || debug) && enabled)) {
+    return { name: PLUGIN_NAME };
+  }
+
+  const config: CookieConsentConfig = {
+    position,
+    cookieExpiration,
+    consentCookieName,
+    deniedCookieName,
+    autoHide,
+    content,
+  };
 
   return {
-    name: 'docusaurus-plugin-cookieconsent',
-
+    name: PLUGIN_NAME,
 
     getThemePath() {
-      return shouldShow ? path.resolve(__dirname, './theme') : '';
+      return path.resolve(__dirname, './theme');
     },
 
     injectHtmlTags() {
-      if (!shouldShow) {
-        return {};
-      }
-
-      const configScript = `
-        window.__COOKIE_CONSENT_CONFIG__ = ${JSON.stringify({
-          position,
-          cookieExpiration,
-          consentCookieName,
-          deniedCookieName,
-          autoHide,
-          content,
-        })};
-      `;
-
       return {
         headTags: [
           {
             tagName: 'script',
-            innerHTML: configScript,
+            innerHTML: `window.__COOKIE_CONSENT_CONFIG__=${toInlineJson(config)};`,
           },
         ],
       };
@@ -61,6 +63,8 @@ export default function pluginCookieConsent(
   };
 }
 
-
-
-export type { CookieConsentPluginOptions } from './types';
+export type {
+  CookieConsentConfig,
+  CookieConsentContent,
+  CookieConsentPluginOptions,
+} from './types';

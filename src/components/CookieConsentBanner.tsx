@@ -1,25 +1,47 @@
-import React, { useState, useEffect } from 'react';
-import type { CookieConsentConfig } from '../types';
+import React, { useState, type ReactNode } from 'react';
+import type { CookieConsentConfig, CookieConsentContent, CookieConsentPosition } from '../types';
 import styles from './CookieConsentBanner.module.css';
-
-// Import callbacks if they exist
-let cookieCallbacks: any = null;
-try {
-  if (typeof window !== 'undefined') {
-    cookieCallbacks = (window as any).cookieConsentCallbacks;
-  }
-} catch (e) {
-  // Callbacks not available
-}
 
 interface CookieConsentBannerProps {
   config: CookieConsentConfig;
 }
 
-export default function CookieConsentBanner({ config }: CookieConsentBannerProps) {
-  const [isVisible, setIsVisible] = useState(false);
-  const [locale, setLocale] = useState('en');
+const positionClasses: Record<CookieConsentPosition, string> = {
+  'top': styles.cookieConsentPositionTop,
+  'bottom': styles.cookieConsentPositionBottom,
+  'top-left': styles.cookieConsentPositionTopLeft,
+  'top-right': styles.cookieConsentPositionTopRight,
+  'bottom-left': styles.cookieConsentPositionBottomLeft,
+  'bottom-right': styles.cookieConsentPositionBottomRight,
+};
 
+function hasCookie(name: string): boolean {
+  return document.cookie.split(';').some((cookie) => cookie.trim().startsWith(`${name}=`));
+}
+
+function setCookie(name: string, value: string, days: number): void {
+  const expires = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toUTCString();
+  document.cookie = `${name}=${value};path=/;expires=${expires};SameSite=Lax`;
+}
+
+/** Exact locale, then its base language ("en-US" -> "en"), then English, then the first one. */
+function pickContent(
+  content: CookieConsentConfig['content'],
+  locale: string
+): CookieConsentContent | undefined {
+  return (
+    content[locale] ||
+    content[locale.split('-')[0]] ||
+    content['en'] ||
+    content[Object.keys(content)[0]]
+  );
+}
+
+/**
+ * Only ever rendered in the browser (the parent mounts it after hydration),
+ * so cookies and the document language can be read during the first render.
+ */
+export default function CookieConsentBanner({ config }: CookieConsentBannerProps): ReactNode {
   const {
     position = 'bottom-left',
     cookieExpiration = 365,
@@ -28,87 +50,46 @@ export default function CookieConsentBanner({ config }: CookieConsentBannerProps
     content,
   } = config;
 
-  useEffect(() => {
-    const currentLocale = document.documentElement.lang || 'en';
-    setLocale(currentLocale);
-
-    if (shouldShowBanner()) {
-      setIsVisible(true);
-    }
-  }, []);
-
-  const getCookie = (name: string): string | null => {
-    const v = document.cookie.match(`(^|;) ?${name}=([^;]*)(;|$)`);
-    return v ? v[2] : null;
-  };
-
-  const setCookie = (name: string, value: string, days: number): void => {
-    const d = new Date();
-    d.setTime(d.getTime() + 24 * 60 * 60 * 1000 * days);
-    document.cookie = `${name}=${value};path=/;expires=${d.toUTCString()}`;
-  };
-
-  const shouldShowBanner = (): boolean => {
-    return getCookie(consentCookieName) === null && getCookie(deniedCookieName) === null;
-  };
-
-  const handleAccept = (): void => {
-    setCookie(consentCookieName, 'true', cookieExpiration);
-
-    // Call global callback if available
-    if (typeof window !== 'undefined' && (window as any).cookieConsentCallbacks?.onAccept) {
-      (window as any).cookieConsentCallbacks.onAccept();
-    }
-
-    setIsVisible(false);
-  };
-
-  const handleDeny = (): void => {
-    setCookie(deniedCookieName, 'true', cookieExpiration);
-
-    // Call global callback if available
-    if (typeof window !== 'undefined' && (window as any).cookieConsentCallbacks?.onDeny) {
-      (window as any).cookieConsentCallbacks.onDeny();
-    }
-
-    setIsVisible(false);
-  };
+  const [isVisible, setIsVisible] = useState(
+    () => !hasCookie(consentCookieName) && !hasCookie(deniedCookieName)
+  );
 
   if (!isVisible) {
     return null;
   }
 
-  const localeContent = content[locale] || content['en'] || content[Object.keys(content)[0]];
+  const locale = document.documentElement.lang || 'en';
+  const localeContent = pickContent(content, locale);
 
   if (!localeContent) {
     console.warn('Cookie consent: No content found for locale', locale);
     return null;
   }
 
-  const getPositionClass = (position: string): string => {
-    const positionMap: { [key: string]: string } = {
-      'top': styles.cookieConsentPositionTop,
-      'bottom': styles.cookieConsentPositionBottom,
-      'top-left': styles.cookieConsentPositionTopLeft,
-      'top-right': styles.cookieConsentPositionTopRight,
-      'bottom-left': styles.cookieConsentPositionBottomLeft,
-      'bottom-right': styles.cookieConsentPositionBottomRight,
-    };
-    return positionMap[position] || styles.cookieConsentPositionBottomLeft;
+  const handleAccept = (): void => {
+    setCookie(consentCookieName, 'true', cookieExpiration);
+    window.cookieConsentCallbacks?.onAccept?.();
+    setIsVisible(false);
   };
+
+  const handleDeny = (): void => {
+    setCookie(deniedCookieName, 'true', cookieExpiration);
+    window.cookieConsentCallbacks?.onDeny?.();
+    setIsVisible(false);
+  };
+
+  const positionClass = positionClasses[position] || styles.cookieConsentPositionBottomLeft;
 
   return (
     <div
-      className={`card ${styles.cookieConsentBanner} ${getPositionClass(position)}`}
+      className={`card ${styles.cookieConsentBanner} ${positionClass}`}
       role="region"
       aria-live="polite"
       aria-labelledby="cookie-consent-title"
       aria-describedby="cookie-consent-description"
     >
       <div role="document" className="card__body" tabIndex={0}>
-        <h3 id="cookie-consent-title">
-          {localeContent.title}
-        </h3>
+        <h3 id="cookie-consent-title">{localeContent.title}</h3>
 
         <div id="cookie-consent-description">
           <p className={styles.cookieConsentDescription}>
@@ -116,45 +97,22 @@ export default function CookieConsentBanner({ config }: CookieConsentBannerProps
             {localeContent.linkUrl && localeContent.linkText && (
               <>
                 {' '}
-                <a href={localeContent.linkUrl}>
-                  {localeContent.linkText}
-                </a>
+                <a href={localeContent.linkUrl}>{localeContent.linkText}</a>
               </>
             )}
           </p>
         </div>
 
         <div className={styles.cookieConsentButtonGroup}>
-          <button
-            className="button button--secondary button--sm"
-            type="button"
-            onClick={handleDeny}
-          >
+          <button className="button button--secondary button--sm" type="button" onClick={handleDeny}>
             {localeContent.denyText}
           </button>
 
-          <button
-            className="button button--primary button--sm"
-            type="button"
-            onClick={handleAccept}
-          >
+          <button className="button button--primary button--sm" type="button" onClick={handleAccept}>
             {localeContent.allowText}
           </button>
         </div>
       </div>
     </div>
   );
-}
-
-function getPositionStyles(position: string): React.CSSProperties {
-  const styles: { [key: string]: React.CSSProperties } = {
-    'top': { top: 0, left: '50%', transform: 'translateX(-50%)' },
-    'bottom': { bottom: 0, left: '50%', transform: 'translateX(-50%)' },
-    'top-left': { top: 20, left: 20 },
-    'top-right': { top: 20, right: 20 },
-    'bottom-left': { bottom: 20, left: 20 },
-    'bottom-right': { bottom: 20, right: 20 },
-  };
-
-  return styles[position] || styles['bottom-left'];
 }
